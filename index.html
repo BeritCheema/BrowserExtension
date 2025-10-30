@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ai</title>
+    <style>
+      html, body { /* TODO this is a temporary fix we want to move to making the popup an injected overlay into the web page
+        so that it could be floating and transparent away from the toolbar on top */
+        background-color: #000;  
+        margin: 0;               
+        padding: 0;
+        height: 100%;            
+        width: 100%;
+        border-radius: 48px;
+      }
+
+      #root {
+        height: 100%;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/content/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+/// <reference types="chrome" /> 
+// this make the types available in dev mode'
+import type { msg } from '../content/ChatUIComponent/MessageBubble'
+export const MESSAGES_KEY = 'messages'
+
+
+export function pushMessages(messages: msg[]): void {
+  chrome.storage.session.get(MESSAGES_KEY, (result) => {
+    chrome.storage.session.set({MESSAGES_KEY: (result[MESSAGES_KEY] ?? []).concat(messages) })
+  })
+}
+
+export function getMessages(): msg[] {
+  chrome.storage.session.get(MESSAGES_KEY, (result) => {
+    return result[MESSAGES_KEY] ?? []
+  })
+  return []
+}
+
+export function clearMessages(): void {
+  chrome.storage.session.set({ MESSAGES_KEY: [] })
+}
