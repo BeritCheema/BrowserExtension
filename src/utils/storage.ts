@@ -1,7 +1,8 @@
 /// <reference types="chrome" /> 
 // this make the types available in dev mode'
-import type { msg } from '../content/ChatUIComponent/MessageBubble'
+import type { msg } from '../popup/ChatUIComponent/MessageBubble'
 export const MESSAGES_KEY = 'messages'
+export const MSG_CHANNEL = "chat-channel"
 
 
 export function pushMessages(messages: msg[]): void {

@@ -3,7 +3,6 @@ import MessageBubble from './MessageBubble'
 import ChatInput from './ChatInput'
 import type { msg } from './MessageBubble'
 import { useState, useEffect } from 'react'
-import { sendMessageToAI } from '../../background/index'
 /// <reference types="chrome" />
 
 
@@ -40,7 +39,7 @@ function ChatContainer() {
             <div className="flex-1 flex flex-col gap-2 overflow-y-auto px-2">
                 {messages.map((message) => <MessageBubble message={message} />)}
             </div>
-            <ChatInput messageHandler={sendMessageToAI} updateMessageCallback={updateMessageCallback} />
+            <ChatInput updateMessageCallback={updateMessageCallback} />
         </div>
     )
 }

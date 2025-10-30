@@ -1,9 +1,10 @@
 /// <reference types="chrome" /> 
 // this make the types available in dev mode
 import { MESSAGES_KEY, pushMessages } from '../utils/storage'
-import { type msg } from '../content/ChatUIComponent/MessageBubble'
+import { type msg } from '../popup/ChatUIComponent/MessageBubble'
 import { GoogleGenAI} from '@google/genai';
 import { getMessages } from '../utils/storage'
+import { MSG_CHANNEL } from '../utils/storage'
 
 const GEMINI_API_KEY="AIzaSyAfckpcFmoRUwg-lk8NC9GikOWOJoADvf4"
 const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
@@ -15,8 +16,6 @@ async function generateResponse(text: string) {
     });
     return response.text ?? '';
 }
-
-export const MSG_CHANNEL = "chat-channel"
 
 console.log("Service worker online");
 const port = chrome.runtime.connect({name: MSG_CHANNEL})

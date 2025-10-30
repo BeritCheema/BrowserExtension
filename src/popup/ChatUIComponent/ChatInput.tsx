@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { pushMessages } from '../../utils/storage'
 
 type ChatInputProps = {
-    messageHandler: (text: string) => void
     updateMessageCallback: (msg: string) => void
 }
 
@@ -13,18 +12,21 @@ const sendMessageToAI = (text: string) => {
     chrome.runtime.sendMessage({MSG_CHANNEL: 'generateResponse', text: text})
 }
 
-function ChatInput({messageHandler, updateMessageCallback}: ChatInputProps) {
+function ChatInput({updateMessageCallback}: ChatInputProps) {
     const [input, setInput] = useState('')
 
 
-    const handleSend = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const sendMessage = (text: string) => {
+        updateMessageCallback(text)
+        pushMessages([{role: 'User', text: text, timestamp: Date.now()}])
+        sendMessageToAI(text)
+    }
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter') {
             e.preventDefault();
+            sendMessage(input.trim())
             setInput('');
-            messageHandler(input.trim())
-            updateMessageCallback(input.trim())
-            sendMessageToAI(input.trim())
-            pushMessages([{role: 'User', text: input.trim(), timestamp: Date.now()}])
         }
         
     }
@@ -36,13 +38,13 @@ function ChatInput({messageHandler, updateMessageCallback}: ChatInputProps) {
                 placeholder="Command your browser..."
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                onKeyDown={e => handleSend(e)}
+                onKeyDown={e => handleKeyDown(e)}
             />
             <Button
                 className="bg-pink-600 hover:bg-gray-100 hover:text-pink-600"
                 onClick={() => {
                     if (input.trim() !== '') {
-                        messageHandler(input.trim())
+                        sendMessage(input.trim())
                         setInput('');
                     }
                 }}
