@@ -1,12 +1,19 @@
 import {useState } from 'react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
+import { pushMessages } from '../../utils/storage'
 
 type ChatInputProps = {
     messageHandler: (text: string) => void
+    updateMessageCallback: (msg: string) => void
 }
 
-function ChatInput({messageHandler}: ChatInputProps) {
+
+const sendMessageToAI = (text: string) => {
+    chrome.runtime.sendMessage({MSG_CHANNEL: 'generateResponse', text: text})
+}
+
+function ChatInput({messageHandler, updateMessageCallback}: ChatInputProps) {
     const [input, setInput] = useState('')
 
 
@@ -15,6 +22,9 @@ function ChatInput({messageHandler}: ChatInputProps) {
             e.preventDefault();
             setInput('');
             messageHandler(input.trim())
+            updateMessageCallback(input.trim())
+            sendMessageToAI(input.trim())
+            pushMessages([{role: 'User', text: input.trim(), timestamp: Date.now()}])
         }
         
     }

@@ -6,15 +6,16 @@ export const MESSAGES_KEY = 'messages'
 
 export function pushMessages(messages: msg[]): void {
   chrome.storage.session.get(MESSAGES_KEY, (result) => {
-    chrome.storage.session.set({MESSAGES_KEY: (result[MESSAGES_KEY] ?? []).concat(messages) })
+    chrome.storage.session.set({[MESSAGES_KEY]: (result[MESSAGES_KEY] ?? []).concat(messages) })
   })
 }
 
-export function getMessages(): msg[] {
-  chrome.storage.session.get(MESSAGES_KEY, (result) => {
-    return result[MESSAGES_KEY] ?? []
+export function getMessages(): Promise<msg[]> {
+  return new Promise((resolve) => {
+    chrome.storage.session.get(MESSAGES_KEY, (result) => {
+      resolve(result[MESSAGES_KEY] ?? [])
+    })
   })
-  return []
 }
 
 export function clearMessages(): void {
