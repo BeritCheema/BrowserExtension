@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "AI Browser Agent",
+  "version": "1.0",
+  "description": "An AI assistant that can search, navigate, and interact with web pages.",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background/index.js",
+    "type": "module"
+  },
+  "offscreen": [
+    {
+      "url": "offscreen.html",
+      "reason": "ai-api-communication",
+      "justification": "Required for calling AI HTTPS API"
+    }
+  ],
+  "action": {
+    "default_popup": "index.html"
+  },
+  "icons": {
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["/content/index.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
