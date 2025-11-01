@@ -2,31 +2,25 @@ import {useState } from 'react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { pushMessages } from '../../utils/storage'
-
-type ChatInputProps = {
-    updateMessageCallback: (msg: string) => void
-}
+import type { msg } from './MessageBubble'
 
 
-const sendMessageToAI = (text: string) => {
-    chrome.runtime.sendMessage({MSG_CHANNEL: 'generateResponse', text: text})
-}
-
-function ChatInput({updateMessageCallback}: ChatInputProps) {
+function ChatInput({callback, port}: {callback: (message: msg, port: chrome.runtime.Port) => void, port: chrome.runtime.Port | null}) {
     const [input, setInput] = useState('')
 
-
     const sendMessage = (text: string) => {
-        updateMessageCallback(text)
-        pushMessages([{role: 'User', text: text, timestamp: Date.now()}])
-        sendMessageToAI(text)
+        const message: msg = {role: 'User', text: text, timestamp: Date.now()}
+        if (!port){console.error('Port is null');}
+        pushMessages([message])
+        callback(message, port!); // port should never be null because of it being initialized in the load of parent
     }
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter') {
             e.preventDefault();
-            sendMessage(input.trim())
+            const txt = input.trim();
             setInput('');
+            sendMessage(txt)
         }
         
     }
@@ -44,8 +38,8 @@ function ChatInput({updateMessageCallback}: ChatInputProps) {
                 className="bg-pink-600 hover:bg-gray-100 hover:text-pink-600"
                 onClick={() => {
                     if (input.trim() !== '') {
-                        sendMessage(input.trim())
                         setInput('');
+                        sendMessage(input.trim())
                     }
                 }}
             >
