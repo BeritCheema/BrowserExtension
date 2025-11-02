@@ -120,10 +120,6 @@ chrome.runtime.onConnect.addListener((port) => {
     }); 
 });
 
-function messageToClient(message: msg) {
-    chrome.runtime.sendMessage(message)
-}
-
 // only for debugging the storage
 chrome.storage.onChanged.addListener((changes, namespace) => {
     if (namespace === 'session' && changes[MESSAGES_KEY]) {
