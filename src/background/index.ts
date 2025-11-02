@@ -1,10 +1,10 @@
 /// <reference types="chrome" /> 
 // this make the types available in dev mode
-import { pushMessages } from '../utils/storage'
-import { MESSAGES_KEY, MSG_CHANNEL } from '../utils/constants'
+import { MESSAGES_KEY, MSG_CHANNEL, HTML_KEY } from '../utils/constants'
 import { type msg } from '../popup/ChatUIComponent/MessageBubble'
 import { GoogleGenAI, Type } from '@google/genai'
-import { getMessages } from '../utils/storage'
+import { getMessages, pushMessages } from '../utils/storage'
+import { getCurrentTab } from '../utils/functions'
 
 const GEMINI_API_KEY="AIzaSyAfckpcFmoRUwg-lk8NC9GikOWOJoADvf4"
 const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
@@ -45,18 +45,23 @@ async function generateResponse(text: string) {
 console.log("Service worker online");
 const ports = new Set<chrome.runtime.Port>();
 
+const webSearchToolPrompt = `this tool is used to search the web for information respond with the tool {type: "web_search", query: "whatever you want to search for"}`
+const getHtmlToolPrompt = `this tool is used to get the full HTML of the current tab respond with the tool {type: "get_html"}`
 
-
-const handleMessage = (message: msg) => {
-    getMessages().then((messages) => {
-        if (messages.length === 0 || messages[messages.length - 1].role !== 'User') {
-            messages.push(message);
-        }
-        const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text}`).join('\n');
+const buildPrompt = async (msg: msg) => {
+    const messages = await getMessages();
+    if (messages.length === 0 || messages[messages.length - 1].role !== 'User') {
+        messages.push(msg);
+    }
+    const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text}`).join('\n');
         
-        const toolsString = `- ${webSearchToolPrompt}`;
+        const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}`;
+
+        const mostRecentHtml = chrome.storage.session.get(HTML_KEY).then((result) => {
+            return `The most recent HTML of the current tab is: ${result[HTML_KEY] ?? ''}`;
+        });
             
-            const prompt = `You are a helpful assistant for the user. Your goal is to assist the user with their tasks.
+            return `You are a helpful assistant for the user. Your goal is to assist the user with their tasks.
 You have access to the following tools:
 ${toolsString}
 
@@ -70,8 +75,12 @@ Do not include any other text or formatting outside of the JSON response.
 
 Conversation History:
 ${messageHistory}
+${mostRecentHtml}
 `;
+}
 
+const handleMessage = (message: msg) => {
+    buildPrompt(message).then((prompt) => {
         return generateResponse(prompt);
     }).then((response) => {
         console.log("Response", response);
@@ -122,55 +131,6 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
     }
 })
 
-
-
-// listens to changes in the messages in the storage
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    console.log(sender);
-    if (message.MSG_CHANNEL === 'generateResponse') {
-        // Properly handle the async getMessages
-        getMessages().then((messages) => {
-            const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text}`).join('\n');
-            
-            const toolsString = `- ${webSearchToolPrompt}`;
-            
-            const prompt = `You are a helpful assistant for the user. Your goal is to assist the user with their tasks.
-You have access to the following tools:
-${toolsString}
-
-Based on the conversation history, you must respond in one of two ways:
-1. If you need to use a tool, reply with a JSON object with a "tool" key. The value should be an object containing the "type" of the tool and any "query" it needs. Only one tool call is allowed per response.
-   Example: {"tool": {"type": "web_search", "query": "latest news on AI"}}
-2. If you are just replying to the user, reply with a JSON object with a "message" key.
-   Example: {"message": "Hello! How can I help you today?"}
-
-Do not include any other text or formatting outside of the JSON response.
-
-Conversation History:
-${messageHistory}
-`;
-
-            return generateResponse(prompt);
-        }).then((response) => {
-            console.log("Response", response);
-            const responseJson = JSON.parse(response);
-            const agentMessage: msg = {role: 'Agent', text: responseJson.message, timestamp: Date.now()};
-            console.log("Response JSON", responseJson);
-            if (responseJson.tool) {
-                console.log("Tool call", responseJson.tool);
-                handleToolCall(responseJson.tool);
-            }
-            pushMessages([agentMessage]);
-            messageToClient(agentMessage);
-            sendResponse({success: true});
-        }).catch((error) => {
-            console.error("Error generating response:", error);
-            sendResponse({success: false, error: error.message});
-        });
-    }
-    return true; // Keep channel open for async sendResponse
-});
-
 export function sendMessageToAI(text: string) {
     console.log("Message pushed to storage", text.trim());
 
@@ -184,6 +144,9 @@ function handleToolCall({type, query}: {type: string, query?: string}) {
             console.log("Web search tool call", query);
             webSearchTool(query!);
             break;
+        case 'get_html':
+            getHtmlContent();
+            break;
         default:
             console.error("Invalid tool choice", type);
             break;
@@ -194,4 +157,30 @@ function webSearchTool(query: string) {
     chrome.tabs.create({url: `https://www.google.com/search?q=${query}`});
 }
 
-const webSearchToolPrompt = `this tool is used to search the web for information respond with the tool {type: "web_search", query: "whatever you want to search for"}`
+
+async function getHtmlContent() {
+    const tabId = await getCurrentTab();
+    await injectContentScript(tabId);
+    chrome.tabs.sendMessage(tabId, {type: "GET_HTML"});
+}
+
+async function injectContentScript(tabId: number) {
+    const response = await chrome.tabs.sendMessage(tabId, {type: "PING"});
+    if (response.type !== "PONG") {
+        chrome.scripting.executeScript({
+            target: { tabId: tabId },
+            files: ['content/index.ts']
+        });
+    }
+    return tabId;
+}
+
+chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
+    if (message.type === "HTML" && sender.tab?.id === await getCurrentTab()) {
+        console.log("HTML received");
+        chrome.storage.session.set({[HTML_KEY]: message.html});
+        sendResponse({msg: "received"});
+        return true;
+    }
+    return false;
+});
