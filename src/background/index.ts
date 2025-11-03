@@ -11,7 +11,7 @@ const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
 
 async function generateResponse(text: string) {
     const response = await genai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-2.5-flash",
         contents: text,
         config: {
             responseMimeType: "application/json",
@@ -33,8 +33,11 @@ async function generateResponse(text: string) {
                         },
                         required: ["type"],
                     },
+                    runAgain: {
+                        type: Type.BOOLEAN,
+                    },
                 },
-                propertyOrdering: ["message", "tool"],
+                propertyOrdering: ["message", "tool", "runAgain"],
                 required: ["message"],
             },
         },
@@ -59,14 +62,15 @@ Guidelines:
 - For specific sites, set "query" to the full website URL (e.g., "https://en.wikipedia.org/wiki/OpenAI").
 - Do NOT include explanations, reasoning, or additional text — only return the JSON object.
 `
-const getHtmlToolPrompt = `this tool is used to get the full HTML of the current tab respond with the tool {type: "get_html"}`
+const getHtmlToolPrompt = `this tool is used to get the full HTML of the current tab use this tool in cases when the user ask for data that maybe on a webpage ie: a news article, a product description, a recipe, etc. use this to retrieve the data
+respond with the tool {type: "get_html"} to call this tool`
 
 const buildPrompt = async (msg: msg) => {
     const messages = await getMessages();
-    if (messages.length === 0 || messages[messages.length - 1].role !== 'User') {
+    if (messages.length === 0 || !messages.some((m: msg) => m.text === msg.text && m.role === msg.role)) {
         messages.push(msg);
     }
-    const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text}`).join('\n');
+    const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text} ${msg.tool ? `\nTool: ${msg.tool}` : ''}`).join('\n');
         
         const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}`;
 
@@ -83,8 +87,8 @@ You have access to the following tools make sure to use them when appropriate:
 ${toolsString}
 
 Based on the conversation history, you must respond in one of two ways:
-1. If you need to use a tool, reply with a JSON object with a "tool" key. The value should be an object containing the "type" of the tool and any "query" it needs. Only one tool call is allowed per response.
-   Example: {"tool": {"type": "web_search", "query": "latest news on AI"}}
+1. If you need to use a tool, reply with a JSON object with a "tool" key. The value should be an object containing the "type" of the tool and any "query" it needs. Only one tool call is allowed per response. If you need to do an action before the user can respond, set "runAgain" to true.
+   Example: {"tool": {"type": "web_search", "query": "https://www.google.com/search?q=latest news on AI", "runAgain": true}}
 2. If you are just replying to the user, reply with a JSON object with a "message" key.
    Example: {"message": "Hello! How can I help you today?"}
 
@@ -96,29 +100,33 @@ ${mostRecentHtml}
 `;
 }
 
-const handleMessage = (message: msg) => {
-    buildPrompt(message).then((prompt) => {
-        console.log("Prompt", prompt);
-        return generateResponse(prompt);
-    }).then((response) => {
-        console.log("Response", response);
+const handleMessage = async (message: msg) => {
+    let runAgain = true;
+    let runs = 7;
+    while (runAgain && runs > 0) {
+        const prompt = await buildPrompt(message);
+        console.log("Prompt:", prompt);
+        const response = await generateResponse(prompt);
+        console.log("Response:", response);
         const responseJson = JSON.parse(response);
-        const agentMessage: msg = {role: 'Agent', text: responseJson.message, timestamp: Date.now()};
-        console.log("Response JSON", responseJson);
+        runAgain = responseJson.runAgain ?? false;
+        runs--;
+        let agentMessage: msg = {role: 'Agent', text: responseJson.message, timestamp: Date.now()};
+        console.log("Response JSON:", responseJson);
         if (responseJson.tool) {
-            console.log("Tool call", responseJson.tool);
-            handleToolCall(responseJson.tool);
+            agentMessage.tool = JSON.stringify(responseJson.tool);
+            console.log("Tool call:", responseJson.tool);
+            await handleToolCall(responseJson.tool);
         }
-        pushMessages([agentMessage]);
+        await pushMessages([agentMessage]);
         ports.forEach((port) => {
-            port.postMessage({message: agentMessage});
+            try {
+                port.postMessage({message: agentMessage});
+            } catch (error) {
+                port.postMessage({message: {role: 'Agent', text: `Error processing your request: ${error instanceof Error ? error.message : 'Unknown error'}`, timestamp: Date.now()}});
+            }
         });
-    }).catch((error) => {
-        console.error("Error generating response:", error);
-        ports.forEach((port) => {
-            port.postMessage({error: error.message});
-        });
-    });
+    }
 }
 
 
@@ -152,14 +160,14 @@ export function sendMessageToAI(text: string) {
     pushMessages([message])
 }
 
-function handleToolCall({type, query}: {type: string, query?: string}) {
+async function handleToolCall({type, query}: {type: string, query?: string}) {
     switch (type) {
         case 'web_search':
             console.log("Web search tool call", query);
             webSearchTool(query!);
             break;
         case 'get_html':
-            getHtmlContent();
+            await getHtmlContent();
             break;
         default:
             console.error("Invalid tool choice", type);
@@ -169,6 +177,7 @@ function handleToolCall({type, query}: {type: string, query?: string}) {
 
 async function webSearchTool(query: string) {
     chrome.tabs.create({url: query});
+    return "success";
 }
 
 
@@ -176,7 +185,8 @@ async function getHtmlContent() {
     const tabId = await getCurrentTab();
     await injectContentScript(tabId);
 
-    chrome.tabs.sendMessage(tabId, {type: "GET_HTML"});
+    const response = await chrome.tabs.sendMessage(tabId, {type: "GET_HTML"});
+    return response.html;
 }
 
 async function injectContentScript(tabId: number) {
@@ -194,10 +204,3 @@ async function injectContentScript(tabId: number) {
     }
     return tabId;
 }
-
-chrome.runtime.onMessage.addListener(async (message, sender) => {
-    if (message.type === "HTML" && sender.tab?.id === await getCurrentTab()) {
-        console.log("HTML received");
-        chrome.storage.session.set({[HTML_KEY]: message.html});
-    }
-});

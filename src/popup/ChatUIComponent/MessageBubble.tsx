@@ -2,7 +2,8 @@ import { Card, CardContent, CardDescription} from "@/components/ui/card"
 export interface msg {
     role: "Agent" | "User", 
     text: string,
-    timestamp: number
+    timestamp: number,
+    tool?: string
 }
 
 interface MessageBubbleProps {

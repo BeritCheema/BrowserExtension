@@ -5,7 +5,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({msg: "PONG"});
     }
     if (msg && msg.type === 'GET_HTML') {
-        getFullHtml();
+        const html = getFullHtml();
+        sendResponse(html);
     }
     return true;
   });
@@ -13,5 +14,5 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 function getFullHtml() {
     const fullHtml = document.documentElement.outerHTML;
-    chrome.runtime.sendMessage({type: "HTML", html: fullHtml});
+    return {html: fullHtml};
 }
