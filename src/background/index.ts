@@ -11,7 +11,7 @@ const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
 
 async function generateResponse(text: string) {
     const response = await genai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-2.0-flash",
         contents: text,
         config: {
             responseMimeType: "application/json",
