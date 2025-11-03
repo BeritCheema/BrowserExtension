@@ -114,9 +114,9 @@ const handleMessage = async (message: msg) => {
         let agentMessage: msg = {role: 'Agent', text: responseJson.message, timestamp: Date.now()};
         console.log("Response JSON:", responseJson);
         if (responseJson.tool) {
-            agentMessage.tool = JSON.stringify(responseJson.tool);
             console.log("Tool call:", responseJson.tool);
-            await handleToolCall(responseJson.tool);
+            const toolResult = await handleToolCall(responseJson.tool);
+            agentMessage.tool = JSON.stringify(responseJson.tool) + " Result: " + toolResult;
         }
         await pushMessages([agentMessage]);
         ports.forEach((port) => {
@@ -164,14 +164,12 @@ async function handleToolCall({type, query}: {type: string, query?: string}) {
     switch (type) {
         case 'web_search':
             console.log("Web search tool call", query);
-            webSearchTool(query!);
-            break;
+            return await webSearchTool(query!);
         case 'get_html':
-            await getHtmlContent();
-            break;
+            return await getHtmlContent();
         default:
             console.error("Invalid tool choice", type);
-            break;
+            return "error";
     }
 }
 
@@ -199,7 +197,7 @@ async function injectContentScript(tabId: number) {
             target: { tabId: tabId },
             files: ['content/index.js']
         });
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        await new Promise(resolve => setTimeout(resolve, 1000));
         console.log("Content script injected");
     }
     return tabId;
