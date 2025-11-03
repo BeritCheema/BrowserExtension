@@ -45,7 +45,20 @@ async function generateResponse(text: string) {
 console.log("Service worker online");
 const ports = new Set<chrome.runtime.Port>();
 
-const webSearchToolPrompt = `this tool is used to search the web for information respond with the tool {type: "web_search", query: "whatever you want to search for"}`
+const webSearchToolPrompt = `
+Use this tool whenever you need to look up real-time or external information from the web. Or navigate to a specific website.
+Respond with a JSON object in the following format:
+
+{
+  "type": "web_search",
+  "query": "<search query or website URL>"
+}
+
+Guidelines:
+- For general information, set "query" to a natural-language search term (e.g., "2025 NFL quarterback stats").
+- For specific sites, set "query" to the full website URL (e.g., "https://en.wikipedia.org/wiki/OpenAI").
+- Do NOT include explanations, reasoning, or additional text — only return the JSON object.
+`
 const getHtmlToolPrompt = `this tool is used to get the full HTML of the current tab respond with the tool {type: "get_html"}`
 
 const buildPrompt = async (msg: msg) => {
@@ -57,12 +70,16 @@ const buildPrompt = async (msg: msg) => {
         
         const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}`;
 
-        const mostRecentHtml = chrome.storage.session.get(HTML_KEY).then((result) => {
-            return `The most recent HTML of the current tab is: ${result[HTML_KEY] ?? ''}`;
+        const mostRecentHtml = await chrome.storage.session.get(HTML_KEY).then((result) => {
+            if (result[HTML_KEY]) {
+                return `The most recent HTML of the current tab is: ${result[HTML_KEY]}`;
+            } else {
+                return '';
+            }
         });
             
-            return `You are a helpful assistant for the user. Your goal is to assist the user with their tasks.
-You have access to the following tools:
+            return `You are a helpful browser assistant for the user. Your goal is to assist the user with their tasks.
+You have access to the following tools make sure to use them when appropriate:
 ${toolsString}
 
 Based on the conversation history, you must respond in one of two ways:
@@ -81,6 +98,7 @@ ${mostRecentHtml}
 
 const handleMessage = (message: msg) => {
     buildPrompt(message).then((prompt) => {
+        console.log("Prompt", prompt);
         return generateResponse(prompt);
     }).then((response) => {
         console.log("Response", response);
@@ -149,34 +167,37 @@ function handleToolCall({type, query}: {type: string, query?: string}) {
     }
 }
 
-function webSearchTool(query: string) {
-    chrome.tabs.create({url: `https://www.google.com/search?q=${query}`});
+async function webSearchTool(query: string) {
+    chrome.tabs.create({url: query});
 }
 
 
 async function getHtmlContent() {
     const tabId = await getCurrentTab();
     await injectContentScript(tabId);
+
     chrome.tabs.sendMessage(tabId, {type: "GET_HTML"});
 }
 
 async function injectContentScript(tabId: number) {
-    const response = await chrome.tabs.sendMessage(tabId, {type: "PING"});
+    const response = await chrome.tabs.sendMessage(tabId, {type: "PING"}).catch(() => {
+        return {type: "FAILED"};
+    });
     if (response.type !== "PONG") {
+        console.log("Content script not injected");
         chrome.scripting.executeScript({
             target: { tabId: tabId },
-            files: ['content/index.ts']
+            files: ['content/index.js']
         });
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        console.log("Content script injected");
     }
     return tabId;
 }
 
-chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(async (message, sender) => {
     if (message.type === "HTML" && sender.tab?.id === await getCurrentTab()) {
         console.log("HTML received");
         chrome.storage.session.set({[HTML_KEY]: message.html});
-        sendResponse({msg: "received"});
-        return true;
     }
-    return false;
 });
