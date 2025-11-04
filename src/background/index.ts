@@ -30,6 +30,9 @@ async function generateResponse(text: string) {
                             query: {
                                 type: Type.STRING,
                             },
+                            htmlTag: {
+                                type: Type.STRING,
+                            },
                         },
                         required: ["type"],
                     },
@@ -65,6 +68,9 @@ Guidelines:
 const getHtmlToolPrompt = `this tool is used to get the full HTML of the current tab use this tool in cases when the user ask for data that maybe on a webpage ie: a news article, a product description, a recipe, etc. use this to retrieve the data
 respond with the tool {type: "get_html"} to call this tool`
 
+const clickElementToolPrompt = `this tool is used to click on an element on the current tab use this tool in cases when the user ask to click on an element on a webpage ie: a button, a link, a form, etc. use this to interact with the webpage to use this tool respond wih
+{type: "click_element", htmlTag: "<html tag>", query: "<text to click>"} to call this tool PRIOR to using the get_html tool to see the html of the webpage`
+
 const buildPrompt = async (msg: msg) => {
     const messages = await getMessages();
     if (messages.length === 0 || !messages.some((m: msg) => m.text === msg.text && m.role === msg.role)) {
@@ -72,7 +78,7 @@ const buildPrompt = async (msg: msg) => {
     }
     const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text} ${msg.tool ? `\nTool: ${msg.tool}` : ''}`).join('\n');
         
-        const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}`;
+        const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}\n- ${clickElementToolPrompt}`;
 
         const mostRecentHtml = await chrome.storage.session.get(HTML_KEY).then((result) => {
             if (result[HTML_KEY]) {
@@ -119,6 +125,7 @@ const handleMessage = async (message: msg) => {
             agentMessage.tool = JSON.stringify(responseJson.tool) + " Result: " + toolResult;
         }
         await pushMessages([agentMessage]);
+        message = agentMessage;
         ports.forEach((port) => {
             try {
                 port.postMessage({message: agentMessage});
@@ -160,13 +167,15 @@ export function sendMessageToAI(text: string) {
     pushMessages([message])
 }
 
-async function handleToolCall({type, query}: {type: string, query?: string}) {
+async function handleToolCall({type, query, htmlTag}: {type: string, query?: string, htmlTag?: string}) {
     switch (type) {
         case 'web_search':
             console.log("Web search tool call", query);
             return await webSearchTool(query!);
         case 'get_html':
             return await getHtmlContent();
+        case 'click_element':
+            return await clickElementTool(htmlTag!, query!);
         default:
             console.error("Invalid tool choice", type);
             return "error";
@@ -175,7 +184,7 @@ async function handleToolCall({type, query}: {type: string, query?: string}) {
 
 async function webSearchTool(query: string) {
     chrome.tabs.create({url: query});
-    return "success";
+    return "success you are now on the web page: " + query;
 }
 
 
@@ -185,6 +194,13 @@ async function getHtmlContent() {
 
     const response = await chrome.tabs.sendMessage(tabId, {type: "GET_HTML"});
     return response.html;
+}
+
+async function clickElementTool(htmlTag: string, text: string) {
+    const tabId = await getCurrentTab();
+    await injectContentScript(tabId);
+    const response = await chrome.tabs.sendMessage(tabId, {type: "CLICK_ELEMENT", htmlTag: htmlTag, text: text});
+    return response.message;
 }
 
 async function injectContentScript(tabId: number) {
