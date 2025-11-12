@@ -2,6 +2,7 @@
 // this make the types available in dev mode
 import { MESSAGES_KEY, MSG_CHANNEL, HTML_KEY } from '../utils/constants'
 import { type msg } from '../popup/ChatUIComponent/MessageBubble'
+import { OpenRouter } from '@openrouter/sdk'
 import { GoogleGenAI, Type } from '@google/genai'
 import { getMessages, pushMessages } from '../utils/storage'
 import { getCurrentTab } from '../utils/functions'
@@ -9,9 +10,55 @@ import { getCurrentTab } from '../utils/functions'
 const GEMINI_API_KEY="AIzaSyAfckpcFmoRUwg-lk8NC9GikOWOJoADvf4"
 const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
 
+const OPENROUTER_API_KEY="your key here"
+const openrouter = new OpenRouter({apiKey:  OPENROUTER_API_KEY});
+
+const USE_OPENROUTER = true;
+
 async function generateResponse(text: string) {
+    if (USE_OPENROUTER) {
+        return await generateResponseOpenRouter(text);
+    } else {
+        return await generateResponseGemeni(text);
+    }
+}
+
+async function generateResponseOpenRouter(text: string) {
+    const response = await openrouter.chat.send({
+        model: "kwaipilot/kat-coder-pro:free",
+        messages: [{ role: "user", content: text }],
+        responseFormat: {
+            type: "json_schema",
+            jsonSchema: {
+                name: "response",
+                strict: true,
+                schema: {
+                    type: "object",
+                    properties: {
+                        message: { type: "string" },
+                        tool: {
+                            type: "object",
+                            properties: {
+                                type: { type: "string" },
+                                query: { type: "string" },
+                                htmlTag: { type: "string" },
+                                className: { type: "string" },
+                            },
+                            required: ["type"],
+                        }
+                    },
+                    required: ["message"],
+                },
+            }
+        },
+        stream: false,
+    });
+    return response.choices[0].message.content as string ?? '';
+}
+
+async function generateResponseGemeni(text: string) {
     const response = await genai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: "gemini-2.0-flash-lite",
         contents: text,
         config: {
             responseMimeType: "application/json",
@@ -31,6 +78,9 @@ async function generateResponse(text: string) {
                                 type: Type.STRING,
                             },
                             htmlTag: {
+                                type: Type.STRING,
+                            },
+                            className: {
                                 type: Type.STRING,
                             },
                         },
@@ -57,11 +107,11 @@ Respond with a JSON object in the following format:
 
 {
   "type": "web_search",
-  "query": "<search query or website URL>"
+  "query": "<website URL>"
 }
 
 Guidelines:
-- For general information, set "query" to a natural-language search term (e.g., "2025 NFL quarterback stats").
+- For general information, use the www.google.com/search?q=<search query> website URL to search the web. as the query you enter into the search
 - For specific sites, set "query" to the full website URL (e.g., "https://en.wikipedia.org/wiki/OpenAI").
 - Do NOT include explanations, reasoning, or additional text — only return the JSON object.
 `
@@ -71,6 +121,9 @@ respond with the tool {type: "get_html"} to call this tool`
 const clickElementToolPrompt = `this tool is used to click on an element on the current tab use this tool in cases when the user ask to click on an element on a webpage ie: a button, a link, a form, etc. use this to interact with the webpage to use this tool respond wih
 {type: "click_element", htmlTag: "<html tag>", query: "<text to click>"} to call this tool PRIOR to using the get_html tool to see the html of the webpage`
 
+const typeTextToolPrompt = `this tool is used to type text into an input field on the current tab use this tool in cases when the user ask to type text into an input field on a webpage ie: a search field, a comment field, a form, etc. use this to interact with the webpage to use this tool respond wih
+{type: "type_text", htmlTag: "<html tag>", className: "<class name this is required>", text: "<text to type>"} to call this tool PRIOR to using the get_html tool to see the html of the webpage`
+
 const buildPrompt = async (msg: msg) => {
     const messages = await getMessages();
     if (messages.length === 0 || !messages.some((m: msg) => m.text === msg.text && m.role === msg.role)) {
@@ -78,7 +131,7 @@ const buildPrompt = async (msg: msg) => {
     }
     const messageHistory = messages.map((msg: msg) => `${msg.role}: ${msg.text} ${msg.tool ? `\nTool: ${msg.tool}` : ''}`).join('\n');
         
-        const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}\n- ${clickElementToolPrompt}`;
+        const toolsString = `- ${webSearchToolPrompt}\n- ${getHtmlToolPrompt}\n- ${clickElementToolPrompt}\n- ${typeTextToolPrompt}`;
 
         const mostRecentHtml = await chrome.storage.session.get(HTML_KEY).then((result) => {
             if (result[HTML_KEY]) {
@@ -88,8 +141,8 @@ const buildPrompt = async (msg: msg) => {
             }
         });
             
-            return `You are a helpful browser assistant for the user. Your goal is to assist the user with their tasks.
-You have access to the following tools make sure to use them when appropriate:
+            return `You are a helpful browser assistant for the user. Your goal is to assist the user with their tasks. You are able to do anything that the user can accomplish with their browser and take the users goal as of the utmost importance.
+You have access to the following tools make sure to use them when appropriate these tools are very powerful and can be used to accomplish the users goal and should be used when appropriate do not doubt yourself and what you can accomplish using these tools:
 ${toolsString}
 
 Based on the conversation history, you must respond in one of two ways:
@@ -108,7 +161,7 @@ ${mostRecentHtml}
 
 const handleMessage = async (message: msg) => {
     let runAgain = true;
-    let runs = 7;
+    let runs = 20;
     while (runAgain && runs > 0) {
         const prompt = await buildPrompt(message);
         console.log("Prompt:", prompt);
@@ -167,7 +220,7 @@ export function sendMessageToAI(text: string) {
     pushMessages([message])
 }
 
-async function handleToolCall({type, query, htmlTag}: {type: string, query?: string, htmlTag?: string}) {
+async function handleToolCall({type, query, htmlTag, className}: {type: string, query?: string, htmlTag?: string, className?: string}) {
     switch (type) {
         case 'web_search':
             console.log("Web search tool call", query);
@@ -176,6 +229,8 @@ async function handleToolCall({type, query, htmlTag}: {type: string, query?: str
             return await getHtmlContent();
         case 'click_element':
             return await clickElementTool(htmlTag!, query!);
+        case 'type_text':
+            return await typeTextTool(htmlTag!, className!, query!);
         default:
             console.error("Invalid tool choice", type);
             return "error";
@@ -200,6 +255,13 @@ async function clickElementTool(htmlTag: string, text: string) {
     const tabId = await getCurrentTab();
     await injectContentScript(tabId);
     const response = await chrome.tabs.sendMessage(tabId, {type: "CLICK_ELEMENT", htmlTag: htmlTag, text: text});
+    return response.message;
+}
+
+async function typeTextTool(htmlTag: string, className: string, text: string) {
+    const tabId = await getCurrentTab();
+    await injectContentScript(tabId);
+    const response = await chrome.tabs.sendMessage(tabId, {type: "TYPE_TEXT", htmlTag: htmlTag, className: className, text: text});
     return response.message;
 }
 
