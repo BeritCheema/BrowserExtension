@@ -7,10 +7,10 @@ import { GoogleGenAI, Type } from '@google/genai'
 import { getMessages, pushMessages } from '../utils/storage'
 import { getCurrentTab } from '../utils/functions'
 
-const GEMINI_API_KEY="AIzaSyAfckpcFmoRUwg-lk8NC9GikOWOJoADvf4"
+const GEMINI_API_KEY="Your key here"
 const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
 
-const OPENROUTER_API_KEY="your key here"
+const OPENROUTER_API_KEY="Your key here"
 const openrouter = new OpenRouter({apiKey:  OPENROUTER_API_KEY});
 
 const USE_OPENROUTER = true;
@@ -58,7 +58,7 @@ async function generateResponseOpenRouter(text: string) {
 
 async function generateResponseGemeni(text: string) {
     const response = await genai.models.generateContent({
-        model: "gemini-2.0-flash-lite",
+        model: "gemini-2.5-pro",
         contents: text,
         config: {
             responseMimeType: "application/json",
@@ -121,8 +121,51 @@ respond with the tool {type: "get_html"} to call this tool`
 const clickElementToolPrompt = `this tool is used to click on an element on the current tab use this tool in cases when the user ask to click on an element on a webpage ie: a button, a link, a form, etc. use this to interact with the webpage to use this tool respond wih
 {type: "click_element", htmlTag: "<html tag>", query: "<text to click>"} to call this tool PRIOR to using the get_html tool to see the html of the webpage`
 
-const typeTextToolPrompt = `this tool is used to type text into an input field on the current tab use this tool in cases when the user ask to type text into an input field on a webpage ie: a search field, a comment field, a form, etc. use this to interact with the webpage to use this tool respond wih
-{type: "type_text", htmlTag: "<html tag>", className: "<class name this is required>", text: "<text to type>"} to call this tool PRIOR to using the get_html tool to see the html of the webpage`
+const typeTextToolPrompt = `
+Use this tool to type text into an input field (such as a search box, comment box, or form) on the current web page.
+Respond with the following JSON object format:
+
+{
+  "type": "type_text",
+  "htmlTag": "<HTML tag of the input element, e.g., input or textarea>",
+  "className": "<class name of the input field (THIS IS REQUIRED DO NOT FORGET OR I WILL KILL YOU)>",
+  "query": "<the text to type into the field>"
+}
+
+Example 1:
+{
+  "tool": {
+    "type": "type_text",
+    "htmlTag": "input",
+    "className": "search-field",
+    "query": "threejs"
+  }
+}
+Example 2:
+{
+  "tool": {
+    "type": "type_text",
+    "htmlTag": "input",
+    "className": "email-input",
+    "query": "user@example.com"
+  }
+}
+Example 3:
+{
+  "tool": {
+    "type": "type_text",
+    "htmlTag": "textarea",
+    "className": "comment-box",
+    "query": "Hello world!"
+  }
+}
+
+Guidelines:
+- Use this tool whenever the user requests to type or enter text into a field on the page.
+- Be sure to specify the correct "htmlTag" and "className" to identify the input field.
+- Do NOT FORGET TO have the className in your response. This is required for the tool to work.
+Example: {"tool":{"type":"type_text","htmlTag":"input","className":"_390acbc5","text":"threejs"}}
+`
 
 const buildPrompt = async (msg: msg) => {
     const messages = await getMessages();
@@ -161,7 +204,7 @@ ${mostRecentHtml}
 
 const handleMessage = async (message: msg) => {
     let runAgain = true;
-    let runs = 20;
+    let runs = 5;
     while (runAgain && runs > 0) {
         const prompt = await buildPrompt(message);
         console.log("Prompt:", prompt);

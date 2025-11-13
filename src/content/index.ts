@@ -1,10 +1,10 @@
 /// <reference types="chrome" /> 
-import { htmlToText } from 'html-to-text';  
+import { htmlToText, type DomNode } from 'html-to-text';  
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     console.log(sender)
     if (msg && msg.type === 'PING') {
-      sendResponse({msg: "PONG"});
+      sendResponse({type: "PONG"});
     }
     if (msg && msg.type === 'GET_HTML') {
         const html = getFullHtml();
@@ -26,44 +26,47 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const rawHtml = document.documentElement.outerHTML;
   
       const textDom = htmlToText(rawHtml, {
-          wordwrap: false,
+          formatters: {
+            "InputBox": function(element: DomNode, walk, builder, formatOptions) {
+              builder.openBlock({leadingLineBreaks: formatOptions.leadingLineBreaks || 2});
+              walk(element.children, builder);
+              if (element.name === "input") {
+                const type = element.attribs?.type || 'text';
+                const value = element.attribs?.value || '';
+                const placeholder = element.attribs?.placeholder || '';
+                const name = element.attribs?.name || '';
+                const className = element.attribs?.class || '';
+                builder.addInline(`[Input: type="${type}"`);
+                if (value) builder.addInline(` value="${value}"`);
+                if (placeholder) builder.addInline(` placeholder="${placeholder}"`);
+                if (name) builder.addInline(` name="${name}"`);
+                if (className) builder.addInline(` class="${className}"`);
+                builder.addInline(']');
+            }
+            else if (element.name === "textarea") {
+              const placeholder = element.attribs?.placeholder || '';
+              const className = element.attribs?.class || '';
+              const value = element.children?.[0]?.data || '';
+            
+              builder.addInline(`[Textarea`);
+              if (placeholder) builder.addInline(` placeholder="${placeholder}"`);
+              if (className) builder.addInline(` className use if calling type_text tool="${className}"`);
+              if (value) builder.addInline(`: "${value}"`);
+              builder.addInline(']');
+          }
+          builder.closeBlock({trailingLineBreaks: formatOptions.trailingLineBreaks || 2});
+          return true;
+        }},
         selectors: [
-            { selector: 'script', format: 'skip' },
-            { selector: 'style', format: 'skip' },
-            { selector: 'noscript', format: 'skip' },
-              {
-                  selector: 'input, textarea',
-                  format: 'custom',
-                  options: {
-                      formatFn: (elem: any, builder: any) => {
-                          const attrs: string[] = [];
-                          const typeAttr = elem.attribs?.type ?? '';
-                          const classAttr = elem.attribs?.class ?? '';
-  
-                          if (typeAttr) {
-                              attrs.push(`type="${typeAttr}"`);
-                          }
-                          if (classAttr) {
-                              attrs.push(`class="${classAttr}"`);
-                          }
-  
-                          builder.openBlock({ leadingLineBreaks: 1 });
-                          builder.addInline(`[${elem.name}${attrs.length ? ' ' + attrs.join(' ') : ''}]`);
-  
-                          const value = elem.attribs?.value ?? '';
-                          const placeholder = elem.attribs?.placeholder ?? '';
-  
-                          if (value) {
-                              builder.addInline(` value="${value}"`);
-                          } else if (placeholder) {
-                              builder.addInline(` placeholder="${placeholder}"`);
-                          }
-  
-                          builder.closeBlock({ trailingLineBreaks: 1 });
-                      },
-                  },
-              },
-          ],
+          {
+            selector: "input",
+            format: "InputBox"
+          },
+          {
+            selector: "textarea",
+            format: "InputBox"
+          }
+        ]
       });
   
       return { html: textDom.trim() };
