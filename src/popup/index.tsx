@@ -11,9 +11,6 @@ function Popup() {
       <CardHeader>
         <CardTitle>AI Browser Agent</CardTitle>
         <CardDescription>AI assistant for web browsing and interaction.</CardDescription>
-        <button onClick={() => console.log('AI activated')}>
-          Activate AI
-        </button>
       </CardHeader>
       <CardContent>
         <ChatContainer />

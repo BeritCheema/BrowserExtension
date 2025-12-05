@@ -75,7 +75,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 function clickElementByText(htmlTag: string, text: string) {
   const elements = document.querySelectorAll(htmlTag);
   for (const element of elements) {
-    if (element.textContent === text.trim()) {
+    const inputValue = (element as HTMLInputElement).value;
+    if (element.textContent?.trim() === text.trim() || inputValue === text.trim()) {
       (element as HTMLElement).click();
       return {message: "Element clicked", html: element as HTMLElement};
     }
@@ -86,7 +87,7 @@ function clickElementByText(htmlTag: string, text: string) {
 function typeText(htmlTag: string, className: string, text: string) {
   const elements = document.querySelectorAll(htmlTag);
   for (const element of elements) {
-    if (element.classList.contains(className)) {
+    if (!className || element.classList.contains(className)) {
       (element as HTMLInputElement).value = text;
       (element as HTMLInputElement).dispatchEvent(new Event('input', { bubbles: true }));
       (element as HTMLInputElement).dispatchEvent(new Event('change', { bubbles: true }));

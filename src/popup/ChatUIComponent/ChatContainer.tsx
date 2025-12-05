@@ -4,12 +4,19 @@ import ChatInput from './ChatInput'
 import type { msg } from './MessageBubble'
 import { useState, useEffect, useRef } from 'react'
 import { MSG_CHANNEL } from '@/utils/constants'
+import { speak } from '@/utils/tts'
 /// <reference types="chrome" />
 
 
 function ChatContainer() {
     const [messages, setMessages] = useState<msg[]>([]);
+    const [ttsEnabled, setTtsEnabled] = useState(false);
     const portRef = useRef<chrome.runtime.Port | null>(null);
+    const ttsEnabledRef = useRef(ttsEnabled);
+
+    useEffect(() => {
+        ttsEnabledRef.current = ttsEnabled;
+    }, [ttsEnabled]);
 
     useEffect(() => {
         getMessages().then((msgs) => setMessages(msgs));
@@ -21,6 +28,9 @@ function ChatContainer() {
             setMessages(prevMessages =>
                 prevMessages.concat([message])
             )
+            if (message.role === 'Agent' && ttsEnabledRef.current) {
+                speak(message.text);
+            }
         }
 
         portRef.current?.onMessage.addListener(handleMessage);
@@ -44,7 +54,12 @@ function ChatContainer() {
             <div className="flex-1 flex flex-col gap-2 overflow-y-auto px-2">
                 {messages.map((message) => <MessageBubble message={message} />)}
             </div>
-            <ChatInput callback={handleMessage} port={portRef.current}/>
+            <ChatInput 
+                callback={handleMessage} 
+                port={portRef.current}
+                ttsEnabled={ttsEnabled}
+                onToggleTts={() => setTtsEnabled(!ttsEnabled)}
+            />
         </div>
     )
 }
