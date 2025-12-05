@@ -7,15 +7,16 @@ import { GoogleGenAI, Type } from '@google/genai'
 import { getMessages, pushMessages } from '../utils/storage'
 import { getCurrentTab } from '../utils/functions'
 
-const GEMINI_API_KEY="Your key here"
+const GEMINI_API_KEY=""
 const genai = new GoogleGenAI({apiKey: GEMINI_API_KEY});
 
-const OPENROUTER_API_KEY="Your key here"
+const OPENROUTER_API_KEY=""
 const openrouter = new OpenRouter({apiKey:  OPENROUTER_API_KEY});
 
 const USE_OPENROUTER = true;
 
 async function generateResponse(text: string) {
+    console.log("Generating response");
     if (USE_OPENROUTER) {
         return await generateResponseOpenRouter(text);
     } else {
@@ -25,7 +26,7 @@ async function generateResponse(text: string) {
 
 async function generateResponseOpenRouter(text: string) {
     const response = await openrouter.chat.send({
-        model: "kwaipilot/kat-coder-pro:free",
+        model: "google/gemini-2.5-pro",
         messages: [{ role: "user", content: text }],
         responseFormat: {
             type: "json_schema",
@@ -39,13 +40,14 @@ async function generateResponseOpenRouter(text: string) {
                         tool: {
                             type: "object",
                             properties: {
-                                type: { type: "string" },
-                                query: { type: "string" },
-                                htmlTag: { type: "string" },
-                                className: { type: "string" },
+                                type: { type: "string", description: "the type of the tool to use" },
+                                query: { type: "string", description: "the query to use for the tool" },
+                                htmlTag: { type: "string", description: "the html tag to use for the tool" },
+                                className: { type: "string", description: "the class name to use for the tool" },
                             },
                             required: ["type"],
-                        }
+                        },
+                        runAgain: { type: "boolean", description: "whether to run the tool again" },
                     },
                     required: ["message"],
                 },
@@ -128,7 +130,7 @@ Respond with the following JSON object format:
 {
   "type": "type_text",
   "htmlTag": "<HTML tag of the input element, e.g., input or textarea>",
-  "className": "<class name of the input field (THIS IS REQUIRED DO NOT FORGET OR I WILL KILL YOU)>",
+  "className": "<class name of the input field (Optional - leave empty if the element has no class)>",
   "query": "<the text to type into the field>"
 }
 
@@ -141,29 +143,20 @@ Example 1:
     "query": "threejs"
   }
 }
-Example 2:
-{
-  "tool": {
-    "type": "type_text",
-    "htmlTag": "input",
-    "className": "email-input",
-    "query": "user@example.com"
-  }
-}
-Example 3:
+Example 2 (No class name):
 {
   "tool": {
     "type": "type_text",
     "htmlTag": "textarea",
-    "className": "comment-box",
+    "className": "",
     "query": "Hello world!"
   }
 }
 
 Guidelines:
 - Use this tool whenever the user requests to type or enter text into a field on the page.
-- Be sure to specify the correct "htmlTag" and "className" to identify the input field.
-- Do NOT FORGET TO have the className in your response. This is required for the tool to work.
+- Be sure to specify the correct "htmlTag".
+- If the element has a class name, provide it in "className". If it doesn't (like a plain textarea), leave "className" as an empty string.
 Example: {"tool":{"type":"type_text","htmlTag":"input","className":"_390acbc5","text":"threejs"}}
 `
 
@@ -193,6 +186,7 @@ Based on the conversation history, you must respond in one of two ways:
    Example: {"tool": {"type": "web_search", "query": "https://www.google.com/search?q=latest news on AI", "runAgain": true}}
 2. If you are just replying to the user, reply with a JSON object with a "message" key.
    Example: {"message": "Hello! How can I help you today?"}
+3. ALSO YOU ARE AN AGENT make sure to use the runagain boolean to determine if you need to run again or not. And verify the accuracy of each tool call by using the runagain flag.
 
 Do not include any other text or formatting outside of the JSON response.
 
@@ -204,7 +198,7 @@ ${mostRecentHtml}
 
 const handleMessage = async (message: msg) => {
     let runAgain = true;
-    let runs = 5;
+    let runs = 1000;
     while (runAgain && runs > 0) {
         const prompt = await buildPrompt(message);
         console.log("Prompt:", prompt);
